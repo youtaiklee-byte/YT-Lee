@@ -2,12 +2,15 @@ package com.youtaiklee.ytprivateplayer;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.Rational;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -18,12 +21,19 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 /**
  * YT Private Player — 경량 Android WebView 앱.
- * assets/index.html (youtube-nocookie.com 보호 임베드 플레이어)을 그대로 내장한다.
+ * youtube-nocookie.com + 앱 ID origin 분리(https://<packageName>/)로
+ * YouTube 임베드 152-4 에러를 회피하고, PiP(플로팅 창)를 지원한다.
  */
 public class MainActivity extends Activity {
+
+    private static final String APP_ORIGIN_HOST = "com.youtaiklee.ytprivateplayer";
+    private static final String APP_ORIGIN = "https://" + APP_ORIGIN_HOST + "/";
 
     private FrameLayout root;
     private WebView webView;
@@ -94,17 +104,45 @@ public class MainActivity extends Activity {
                     Uri uri = request.getUrl();
                     String scheme = uri.getScheme();
                     String host = uri.getHost();
-                    boolean isLocalAsset = "file".equals(scheme)
-                            && (host == null || host.isEmpty())
-                            && uri.getPath() != null
-                            && uri.getPath().startsWith("/android_asset/");
-                    return !isLocalAsset;
+                    boolean isAppOrigin = "https".equals(scheme) && APP_ORIGIN_HOST.equals(host);
+                    return !isAppOrigin;
                 }
                 return false;
             }
         });
 
-        webView.loadUrl("file:///android_asset/index.html");
+        String html = readAssetUtf8("index.html");
+        webView.loadDataWithBaseURL(APP_ORIGIN, html, "text/html", "UTF-8", APP_ORIGIN);
+    }
+
+    private String readAssetUtf8(String name) {
+        try (InputStream is = getAssets().open(name);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) != -1) out.write(buf, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return "<!DOCTYPE html><html><body style='background:#0D0F14;color:#fff;padding:24px;'>Failed to load asset</body></html>";
+        }
+    }
+
+    private void enterPip() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                PictureInPictureParams params = new PictureInPictureParams.Builder()
+                        .setAspectRatio(new Rational(16, 9))
+                        .build();
+                enterPictureInPictureMode(params);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        enterPip();
     }
 
     /** JS → Android 브리지: 클립보드 붙여넣기, 화면 꺼짐 방지. */
@@ -123,6 +161,11 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
             return "";
+        }
+
+        @JavascriptInterface
+        public void enterPipMode() {
+            runOnUiThread(MainActivity.this::enterPip);
         }
 
         @JavascriptInterface

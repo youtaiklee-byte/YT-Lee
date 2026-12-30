@@ -308,15 +308,19 @@ select.field { appearance: none; }
       return;
     }
     if (!ytPlayer) {
+      const pvars = {
+        autoplay: 1,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1
+      };
+      if (window.location.protocol === "https:") {
+        pvars.origin = window.location.origin;
+      }
       ytPlayer = new YT.Player("ytPlayer", {
         host: "https://www.youtube-nocookie.com",
         videoId: videoId,
-        playerVars: {
-          autoplay: 1,
-          rel: 0,
-          modestbranding: 1,
-          playsinline: 1
-        },
+        playerVars: pvars,
         events: {
           onStateChange: function (ev) {
             if (ev.data === YT.PlayerState.ENDED) playNext();
