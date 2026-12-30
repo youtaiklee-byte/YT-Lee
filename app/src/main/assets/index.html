@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>YT Private Folder Player</title>
+<style>
+:root {
+  --bg: #0D0F14;
+  --panel: #161922;
+  --panel-2: #1E222E;
+  --line: rgb(255 255 255 / .09);
+  --text: #F4F6FA;
+  --muted: #9BA3B5;
+  --accent: #FF3B57;
+  --accent-soft: rgb(255 59 87 / .16);
+  --green: #38D39F;
+  --green-soft: rgb(56 211 159 / .14);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif; }
+body { min-height: 100vh; padding: 14px 14px calc(28px + env(safe-area-inset-bottom)); }
+.app { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+
+/* Header */
+.head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
+.logo svg { width: 16px; height: 16px; fill: #fff; }
+.brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badges { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.badge { font-size: 11px; font-weight: 600; color: var(--green); background: var(--green-soft); border: 1px solid rgb(56 211 159 / .28); padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.icon-btn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; display: grid; place-items: center; font: inherit; }
+.icon-btn:active { transform: scale(.96); }
+.icon-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+
+/* Player */
+.player-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.video-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; display: grid; place-items: center; }
+.video-wrap iframe, #ytPlayer { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.empty-player { text-align: center; color: var(--muted); font-size: 14px; padding: 20px; line-height: 1.5; }
+.now-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-top: 1px solid var(--line); }
+.now-info { min-width: 0; flex: 1; }
+.now-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.now-ctrl { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* Input Box */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.input-row { display: flex; gap: 8px; }
+.field { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 0 12px; font: inherit; font-size: 14px; outline: none; }
+.field:focus { border-color: var(--accent); }
+.field::placeholder { color: #6E7689; }
+.btn-row { display: flex; gap: 8px; }
+.btn { height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.sm { height: 34px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
+.btn.danger { color: #FF7A8B; background: rgb(255 59 87 / .12); border-color: rgb(255 59 87 / .25); }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+/* Tabs */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tab { height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.tab.active { border-color: var(--accent); color: var(--text); background: var(--panel-2); }
+.pill-num { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgb(255 255 255 / .12); color: var(--text); }
+.tab.active .pill-num { background: var(--accent); }
+
+/* Folders */
+.folder-strip { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.folder-strip::-webkit-scrollbar { display: none; }
+.chip { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; }
+.chip.active { background: #fff; color: #111; border-color: #fff; }
+.folder-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* List */
+.list { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); }
+.row.playing { border-color: var(--accent); background: rgb(255 59 87 / .09); }
+.thumb { width: 88px; height: 50px; border-radius: 8px; background: #000; object-fit: cover; flex-shrink: 0; cursor: pointer; }
+.meta { flex: 1; min-width: 0; cursor: pointer; }
+.title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-actions { display: flex; gap: 5px; flex-shrink: 0; }
+
+/* Timer panel */
+.timer-box { display: none; background: var(--panel); border: 1px solid rgb(255 59 87 / .35); border-radius: 16px; padding: 14px; flex-direction: column; gap: 10px; }
+.timer-box.open { display: flex; }
+.timer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.timer-left { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset { height: 34px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.preset.active { background: var(--accent); border-color: var(--accent); }
+
+/* Info */
+.info-box { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 12px; color: var(--muted); line-height: 1.55; }
+.info-box.open { display: block; }
+.empty { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 13px; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #232836; color: #fff; border: 1px solid var(--line); padding: 9px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 60; white-space: nowrap; }
+.toast.show { opacity: 1; }
+
+/* Inline modal */
+.modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / .6); display: none; place-items: center; padding: 16px; z-index: 80; }
+.modal-bg.open { display: grid; }
+.modal { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.modal h3 { margin: 0; font-size: 15px; }
+select.field { appearance: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="head">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      </div>
+      <h1>YT Private Player</h1>
+    </div>
+    <div class="badges">
+      <span class="badge">보호 임베드</span>
+      <button class="icon-btn" id="screenOnBtn" type="button" title="화면 꺼짐 방지" style="display:none;">💡</button>
+      <button class="icon-btn" id="timerTogglePanelBtn" type="button" title="취침 타이머">🌙</button>
+      <button class="icon-btn" id="infoBtn" type="button" title="안내">ⓘ</button>
+    </div>
+  </header>
+
+  <div class="info-box" id="infoBox">
+    • <b>보호 임베드(youtube-nocookie.com)</b>를 사용해 youtube.com에 직접 들어가지 않고 시청 전 쿠키·트래킹을 줄입니다.<br>
+    • 모든 폴더·대기열·최근 기록은 서버로 보내지 않고 <b>이 기기 브라우저(localStorage)</b>에만 저장됩니다.<br>
+    • 기술/약관상 YouTube 공식 임베드는 재생 시작 시 Google 서버에서 영상을 받으며, 광고 우회·완전 무트래킹은 지원되지 않습니다.
+  </div>
+
+  <!-- Sleep Timer Panel -->
+  <section class="timer-box" id="timerPanel">
+    <div class="timer-top">
+      <div>
+        <div style="font-size:12px;color:var(--muted);">취침 타이머 (종료 시 영상 자동 정지)</div>
+        <div class="timer-left" id="timerText">30:00</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn sm primary" id="timerStartBtn" type="button">시작</button>
+        <button class="btn sm" id="timerResetBtn" type="button">초기화</button>
+      </div>
+    </div>
+    <div class="presets" id="timerPresets">
+      <button class="preset" data-min="5" type="button">5분</button>
+      <button class="preset" data-min="15" type="button">15분</button>
+      <button class="preset active" data-min="30" type="button">30분</button>
+      <button class="preset" data-min="45" type="button">45분</button>
+      <button class="preset" data-min="60" type="button">60분</button>
+    </div>
+    <div class="input-row">
+      <input class="field" id="customMin" type="number" min="1" max="240" placeholder="직접 입력 (분, 1~240)" style="height:38px;">
+      <button class="btn sm" id="customMinBtn" type="button" style="height:38px;">적용</button>
+    </div>
+  </section>
+
+  <!-- Player -->
+  <section class="player-card">
+    <div class="video-wrap" id="videoWrap">
+      <div class="empty-player" id="emptyPlayer">
+        유튜브 링크나 11자리 영상 ID를 넣고<br><b>바로 재생</b> 또는 <b>대기열 추가</b>를 눌러 주세요.
+      </div>
+      <div id="ytPlayer"></div>
+    </div>
+    <div class="now-bar">
+      <div class="now-info">
+        <div class="now-title" id="nowTitle">재생 중인 영상 없음</div>
+        <div class="now-meta" id="nowMeta">영상이 끝나면 다음 대기열이 자동으로 이어집니다</div>
+      </div>
+      <div class="now-ctrl">
+        <button class="btn sm" id="prevBtn" type="button">이전</button>
+        <button class="btn sm" id="nextBtn" type="button">다음</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Input Card -->
+  <section class="card">
+    <div class="input-row">
+      <input class="field" id="urlInput" type="text" placeholder="유튜브 링크 또는 영상 ID (예: twY8V-...)">
+      <button class="icon-btn" id="pasteBtn" type="button" title="붙여넣기" style="width:44px;height:44px;">📋</button>
+    </div>
+    <div class="input-row">
+      <input class="field" id="titleInput" type="text" placeholder="표시할 제목 (선택, 비워 두면 자동/ID)">
+      <select class="field" id="addFolderSelect" style="flex:0 0 120px;"></select>
+    </div>
+    <div class="btn-row">
+      <button class="btn" id="enqueueBtn" type="button" style="flex:1;">대기열 추가</button>
+      <button class="btn primary" id="playNowBtn" type="button" style="flex:1;">▶ 바로 재생</button>
+    </div>
+  </section>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" id="tabQueue" type="button">대기열 <span class="pill-num" id="queueCount">0</span></button>
+    <button class="tab" id="tabHistory" type="button">최근 기록 <span class="pill-num" id="histCount">0</span></button>
+  </div>
+
+  <!-- List + Folders -->
+  <section class="card" id="listSection">
+    <div class="folder-bar" id="folderBar">
+      <div class="folder-strip" id="folderStrip"></div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <button class="btn sm" id="addFolderBtn" type="button">+ 폴더</button>
+        <button class="btn sm danger" id="delFolderBtn" type="button" style="display:none;">폴더 삭제</button>
+      </div>
+    </div>
+    <div class="list" id="itemList"></div>
+  </section>
+</div>
+
+<!-- Add Folder Modal -->
+<div class="modal-bg" id="folderModal">
+  <div class="modal">
+    <h3>새 폴더 추가</h3>
+    <input class="field" id="folderNameInput" type="text" maxlength="20" placeholder="예: 음악, 교양, 주식, 수면">
+    <div class="btn-row">
+      <button class="btn" id="folderCancelBtn" type="button" style="flex:1;">취소</button>
+      <button class="btn primary" id="folderSaveBtn" type="button" style="flex:1;">추가</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const KEY_FOLDERS = "ytpp_folders_v1";
+  const KEY_QUEUE = "ytpp_queue_v1";
+  const KEY_HIST = "ytpp_hist_v1";
+  const DEFAULT_FOLDERS = [
+    { id: "music", name: "음악" },
+    { id: "culture", name: "교양" },
+    { id: "stock", name: "주식" }
+  ];
+
+  function loadJson(key, fallback) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key));
+      return v ?? fallback;
+    } catch (e) { return fallback; }
+  }
+  function saveJson(key, val) {
+    localStorage.setItem(key, JSON.stringify(val));
+  }
+
+  let folders = loadJson(KEY_FOLDERS, DEFAULT_FOLDERS);
+  let queue = loadJson(KEY_QUEUE, []);
+  let history = loadJson(KEY_HIST, []);
+  let activeTab = "queue";
+  let activeFolder = "all";
+  let currentId = null;
+
+  // YouTube IFrame API (privacy-enhanced host)
+  let ytPlayer = null;
+  let ytReady = false;
+  let pendingVideoId = null;
+
+  window.onYouTubeIframeAPIReady = function () {
+    ytReady = true;
+    if (pendingVideoId) {
+      loadIntoPlayer(pendingVideoId);
+      pendingVideoId = null;
+    }
+  };
+  (function injectYT() {
+    const tag = document.createElement("script");
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(tag);
+  })();
+
+  function parseVideoId(input) {
+    const s = (input || "").trim();
+    if (!s) return null;
+    if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+    try {
+      const u = new URL(s.startsWith("http") ? s : "https://" + s);
+      if (u.hostname.includes("youtu.be")) {
+        const id = u.pathname.replace(/\//g, "").slice(0, 11);
+        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+      }
+      if (u.searchParams.get("v")) return u.searchParams.get("v").slice(0, 11);
+      const m = u.pathname.match(/\/(embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
+      if (m) return m[2];
+    } catch (e) {}
+    const m2 = s.match(/([a-zA-Z0-9_-]{11})/);
+    return m2 ? m2[1] : null;
+  }
+
+  function thumbUrl(id) {
+    return "https://i.ytimg.com/vi/" + encodeURIComponent(id) + "/hqdefault.jpg";
+  }
+
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2000);
+  }
+
+  function loadIntoPlayer(videoId) {
+    document.getElementById("emptyPlayer").style.display = "none";
+    if (!ytReady) {
+      pendingVideoId = videoId;
+      return;
+    }
+    if (!ytPlayer) {
+      ytPlayer = new YT.Player("ytPlayer", {
+        host: "https://www.youtube-nocookie.com",
+        videoId: videoId,
+        playerVars: {
+          autoplay: 1,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1
+        },
+        events: {
+          onStateChange: function (ev) {
+            if (ev.data === YT.PlayerState.ENDED) playNext();
+          }
+        }
+      });
+    } else {
+      ytPlayer.loadVideoById(videoId);
+    }
+  }
+
+  function playItem(item) {
+    if (!item) return;
+    currentId = item.videoId;
+    document.getElementById("nowTitle").textContent = item.title || item.videoId;
+    const f = folders.find(x => x.id === item.folderId);
+    document.getElementById("nowMeta").textContent = (f ? f.name + " · " : "") + item.videoId;
+    loadIntoPlayer(item.videoId);
+    // push to history
+    history = [{ ...item, playedAt: Date.now() }, ...history.filter(h => h.videoId !== item.videoId)].slice(0, 50);
+    saveJson(KEY_HIST, history);
+    render();
+  }
+
+  function playNext() {
+    const visible = queue.filter(q => activeFolder === "all" || q.folderId === activeFolder);
+    if (!visible.length) return;
+    const idx = visible.findIndex(q => q.videoId === currentId);
+    const next = visible[(idx + 1) % visible.length];
+    playItem(next);
+  }
+
+  function playPrev() {
+    const visible = queue.filter(q => activeFolder === "all" || q.folderId === activeFolder);
+    if (!visible.length) return;
+    const idx = visible.findIndex(q => q.videoId === currentId);
+    const prev = visible[(idx - 1 + visible.length) % visible.length];
+    playItem(prev);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+
+  function render() {
+    document.getElementById("queueCount").textContent = queue.length;
+    document.getElementById("histCount").textContent = history.length;
+    document.getElementById("tabQueue").classList.toggle("active", activeTab === "queue");
+    document.getElementById("tabHistory").classList.toggle("active", activeTab === "history");
+    document.getElementById("folderBar").style.display = activeTab === "queue" ? "flex" : "none";
+
+    // select box
+    const sel = document.getElementById("addFolderSelect");
+    const prevVal = sel.value;
+    sel.innerHTML = folders.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join("");
+    if (folders.some(f => f.id === prevVal)) sel.value = prevVal;
+    else if (activeFolder !== "all" && folders.some(f => f.id === activeFolder)) sel.value = activeFolder;
+
+    // folder chips
+    if (activeFolder !== "all" && !folders.some(f => f.id === activeFolder)) activeFolder = "all";
+    const strip = document.getElementById("folderStrip");
+    let html = `<button class="chip ${activeFolder === "all" ? "active" : ""}" data-fid="all" type="button">전체 (${queue.length})</button>`;
+    for (const f of folders) {
+      const cnt = queue.filter(q => q.folderId === f.id).length;
+      html += `<button class="chip ${activeFolder === f.id ? "active" : ""}" data-fid="${escapeHtml(f.id)}" type="button">${escapeHtml(f.name)} (${cnt})</button>`;
+    }
+    strip.innerHTML = html;
+    document.getElementById("delFolderBtn").style.display = activeFolder === "all" ? "none" : "inline-flex";
+
+    // list
+    const listEl = document.getElementById("itemList");
+    const src = activeTab === "queue"
+      ? queue.filter(q => activeFolder === "all" || q.folderId === activeFolder)
+      : history;
+
+    if (!src.length) {
+      listEl.innerHTML = `<div class="empty">${activeTab === "queue" ? "이 폴더에 담긴 영상이 없어요." : "아직 재생 기록이 없어요."}</div>`;
+      return;
+    }
+
+    const fmap = Object.fromEntries(folders.map(f => [f.id, f.name]));
+    listEl.innerHTML = src.map(item => `
+      <div class="row ${item.videoId === currentId ? "playing" : ""}">
+        <img class="thumb" src="${thumbUrl(item.videoId)}" alt="" data-play="${escapeHtml(item.videoId)}">
+        <div class="meta" data-play="${escapeHtml(item.videoId)}">
+          <div class="title">${escapeHtml(item.title || item.videoId)}</div>
+          <div class="sub">${escapeHtml(fmap[item.folderId] || "기본")} · ${escapeHtml(item.videoId)}</div>
+        </div>
+        <div class="row-actions">
+          <button class="btn sm" type="button" data-play="${escapeHtml(item.videoId)}">▶</button>
+          <button class="btn sm danger" type="button" data-del="${escapeHtml(item.videoId)}">삭제</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function addFromInput(andPlay) {
+    const raw = document.getElementById("urlInput").value;
+    const videoId = parseVideoId(raw);
+    if (!videoId) {
+      toast("유튜브 링크나 11자리 영상 ID를 입력해 주세요");
+      return;
+    }
+    const title = document.getElementById("titleInput").value.trim() || videoId;
+    const folderId = document.getElementById("addFolderSelect").value || (folders[0] && folders[0].id) || "music";
+    const item = { videoId, title, folderId, addedAt: Date.now() };
+    queue = [item, ...queue.filter(q => q.videoId !== videoId)];
+    saveJson(KEY_QUEUE, queue);
+    document.getElementById("urlInput").value = "";
+    document.getElementById("titleInput").value = "";
+    if (andPlay) playItem(item);
+    else { toast("대기열에 추가했어요"); render(); }
+  }
+
+  // Bindings
+  document.getElementById("enqueueBtn").addEventListener("click", () => addFromInput(false));
+  document.getElementById("playNowBtn").addEventListener("click", () => addFromInput(true));
+  document.getElementById("prevBtn").addEventListener("click", playPrev);
+  document.getElementById("nextBtn").addEventListener("click", playNext);
+  document.getElementById("tabQueue").addEventListener("click", () => { activeTab = "queue"; render(); });
+  document.getElementById("tabHistory").addEventListener("click", () => { activeTab = "history"; render(); });
+  document.getElementById("infoBtn").addEventListener("click", () => document.getElementById("infoBox").classList.toggle("open"));
+  const androidBridge = window.AndroidBridge || null;
+  document.getElementById("pasteBtn").addEventListener("click", async () => {
+    try {
+      let txt = "";
+      if (androidBridge && typeof androidBridge.getClipboardText === "function") {
+        txt = androidBridge.getClipboardText() || "";
+      } else {
+        txt = await navigator.clipboard.readText();
+      }
+      if (txt) { document.getElementById("urlInput").value = txt; toast("붙여넣었어요"); }
+    } catch (e) { toast("직접 길게 눌러 붙여넣어 주세요"); }
+  });
+
+  // Android 전용: 화면 꺼짐 방지 토글
+  let keepScreenOn = false;
+  if (androidBridge && typeof androidBridge.setKeepScreenOn === "function") {
+    const sb = document.getElementById("screenOnBtn");
+    sb.style.display = "grid";
+    sb.addEventListener("click", () => {
+      keepScreenOn = !keepScreenOn;
+      androidBridge.setKeepScreenOn(keepScreenOn);
+      sb.classList.toggle("active", keepScreenOn);
+      toast(keepScreenOn ? "화면 꺼짐 방지 켜짐" : "화면 꺼짐 방지 꺼짐");
+    });
+  }
+
+  document.getElementById("folderStrip").addEventListener("click", e => {
+    const btn = e.target.closest("[data-fid]");
+    if (!btn) return;
+    activeFolder = btn.dataset.fid;
+    render();
+  });
+
+  document.getElementById("itemList").addEventListener("click", e => {
+    const p = e.target.closest("[data-play]");
+    if (p) {
+      const id = p.dataset.play;
+      const src = activeTab === "queue" ? queue : history;
+      const found = src.find(x => x.videoId === id);
+      if (found) playItem(found);
+      return;
+    }
+    const d = e.target.closest("[data-del]");
+    if (d) {
+      const id = d.dataset.del;
+      if (activeTab === "queue") { queue = queue.filter(x => x.videoId !== id); saveJson(KEY_QUEUE, queue); }
+      else { history = history.filter(x => x.videoId !== id); saveJson(KEY_HIST, history); }
+      render();
+    }
+  });
+
+  // Folder add/delete
+  const fModal = document.getElementById("folderModal");
+  const fInput = document.getElementById("folderNameInput");
+  document.getElementById("addFolderBtn").addEventListener("click", () => { fInput.value = ""; fModal.classList.add("open"); setTimeout(() => fInput.focus(), 50); });
+  document.getElementById("folderCancelBtn").addEventListener("click", () => fModal.classList.remove("open"));
+  document.getElementById("folderSaveBtn").addEventListener("click", () => {
+    const name = fInput.value.trim();
+    if (!name) return;
+    if (folders.some(f => f.name.toLowerCase() === name.toLowerCase())) { toast("같은 이름이 이미 있어요"); return; }
+    const id = "f_" + Date.now().toString(36);
+    folders.push({ id, name });
+    saveJson(KEY_FOLDERS, folders);
+    activeFolder = id;
+    fModal.classList.remove("open");
+    render();
+  });
+  document.getElementById("delFolderBtn").addEventListener("click", () => {
+    if (activeFolder === "all") return;
+    folders = folders.filter(f => f.id !== activeFolder);
+    queue = queue.filter(q => q.folderId !== activeFolder);
+    saveJson(KEY_FOLDERS, folders);
+    saveJson(KEY_QUEUE, queue);
+    activeFolder = "all";
+    toast("폴더를 삭제했어요");
+    render();
+  });
+
+  // Sleep Timer (actually pauses YouTube IFrame!)
+  let tTotal = 30 * 60, tRemain = 30 * 60, tEnd = null, tInt = null;
+  const timerPanel = document.getElementById("timerPanel");
+  const timerTogglePanelBtn = document.getElementById("timerTogglePanelBtn");
+  const timerText = document.getElementById("timerText");
+  const timerStartBtn = document.getElementById("timerStartBtn");
+
+  function fmt(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    const p = n => String(n).padStart(2, "0");
+    return h > 0 ? `${h}:${p(m)}:${p(r)}` : `${p(m)}:${p(r)}`;
+  }
+  function drawT() {
+    timerText.textContent = fmt(tRemain);
+    timerStartBtn.textContent = tInt ? "일시정지" : "시작";
+    timerTogglePanelBtn.classList.toggle("active", Boolean(tInt));
+  }
+  function setPresetMin(min) {
+    clearInterval(tInt); tInt = null; tEnd = null;
+    tTotal = min * 60; tRemain = tTotal;
+    document.querySelectorAll("#timerPresets .preset").forEach(b => b.classList.toggle("active", Number(b.dataset.min) === min));
+    drawT();
+  }
+  timerTogglePanelBtn.addEventListener("click", () => timerPanel.classList.toggle("open"));
+  document.getElementById("timerPresets").addEventListener("click", e => {
+    const b = e.target.closest(".preset");
+    if (b) setPresetMin(Number(b.dataset.min));
+  });
+  document.getElementById("customMinBtn").addEventListener("click", () => {
+    const v = parseInt(document.getElementById("customMin").value, 10);
+    if (v >= 1 && v <= 240) { setPresetMin(v); document.getElementById("customMin").value = ""; }
+  });
+  timerStartBtn.addEventListener("click", () => {
+    if (tInt) {
+      tRemain = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000));
+      clearInterval(tInt); tInt = null; tEnd = null;
+    } else {
+      if (tRemain <= 0) tRemain = tTotal;
+      tEnd = Date.now() + tRemain * 1000;
+      tInt = setInterval(() => {
+        tRemain = Math.max(0, Math.ceil((tEnd - Date.now()) / 1000));
+        if (tRemain <= 0) {
+          clearInterval(tInt); tInt = null; tEnd = null;
+          if (ytPlayer && typeof ytPlayer.pauseVideo === "function") {
+            try { ytPlayer.pauseVideo(); } catch (e) {}
+          }
+          toast("취침 타이머 종료 — 영상을 멈췄어요");
+        }
+        drawT();
+      }, 300);
+    }
+    drawT();
+  });
+  document.getElementById("timerResetBtn").addEventListener("click", () => {
+    clearInterval(tInt); tInt = null; tEnd = null; tRemain = tTotal; drawT();
+  });
+
+  render();
+  drawT();
+})();
+</script>
+</body>
+</html>
